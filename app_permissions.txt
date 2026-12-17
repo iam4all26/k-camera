@@ -1,0 +1,2 @@
+# K-Camera needs only the camera. No internet, no microphone, no location.
+CAMERA
