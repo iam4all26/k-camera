@@ -1,3 +1,4 @@
+
 name: k_camera
 description: K-Camera. Pure Camera. Full Screen.
 publish_to: 'none'
@@ -14,6 +15,9 @@ dependencies:
   path_provider: ^2.1.5
   share_plus: ^10.1.4
   permission_handler: ^12.0.0
+
+dev_dependencies:
+  flutter_launcher_icons: ^0.14.4
 
 flutter:
   uses-material-design: true
