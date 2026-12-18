@@ -5,6 +5,7 @@ import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'gallery_screen.dart';
 import 'photo_store.dart';
@@ -48,6 +49,7 @@ class _CameraScreenState extends State<CameraScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _applyImmersive();
+    WakelockPlus.enable(); // screen stays fully awake while the app is open
     _boot();
   }
 
@@ -55,6 +57,7 @@ class _CameraScreenState extends State<CameraScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _toastTimer?.cancel();
+    WakelockPlus.disable();
     _controller?.dispose();
     super.dispose();
   }
@@ -79,6 +82,7 @@ class _CameraScreenState extends State<CameraScreen>
       }
     } else if (state == AppLifecycleState.resumed) {
       _applyImmersive();
+      WakelockPlus.enable();
       if (_initializing) return;
       if (_permissionDenied) {
         _boot();
