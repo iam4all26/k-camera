@@ -36,6 +36,7 @@ class _CameraScreenState extends State<CameraScreen>
   bool _controlsHidden = false;
   bool _hintShown = false;
   int _rotMode = 0; // 0 auto, 1 landscape, 2 portrait
+  bool? _lastLandscape;
   String? _error;
   FlashMode _flash = FlashMode.off;
   double _minZoom = 1, _maxZoom = 1, _zoom = 1, _baseZoom = 1;
@@ -132,6 +133,9 @@ class _CameraScreenState extends State<CameraScreen>
     final c = _controller;
     if (c == null) return;
     _controller = null;
+    try {
+      c.removeListener(_onCamValue);
+    } catch (_) {}
     if (mounted) setState(() {});
     await WidgetsBinding.instance.endOfFrame;
     try {
@@ -175,6 +179,9 @@ class _CameraScreenState extends State<CameraScreen>
         _everStarted = true;
         _initializing = false;
       });
+      c.addListener(_onCamValue);
+      _lastLandscape = null;
+      _onCamValue();
     } on CameraException catch (e) {
       try {
         await c.dispose();
@@ -294,6 +301,23 @@ class _CameraScreenState extends State<CameraScreen>
     });
   }
 
+  /// Auto mode: follow the phone's physical position (accelerometer), even
+  /// when the system auto-rotate switch is off. Sensor-based orientation
+  /// requests ignore the system rotation lock.
+  void _onCamValue() {
+    final c = _controller;
+    if (_rotMode != 0 || c == null) return;
+    final d = c.value.deviceOrientation;
+    final landscape = d == DeviceOrientation.landscapeLeft ||
+        d == DeviceOrientation.landscapeRight;
+    if (_lastLandscape == landscape) return;
+    _lastLandscape = landscape;
+    SystemChrome.setPreferredOrientations(landscape
+            ? [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
+            : [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown])
+        .then((_) => _applyImmersive());
+  }
+
   void _hideControls() {
     setState(() => _controlsHidden = true);
     if (!_hintShown) {
@@ -308,12 +332,18 @@ class _CameraScreenState extends State<CameraScreen>
 
   Future<void> _cycleRotation() async {
     _rotMode = (_rotMode + 1) % 3;
-    final List<DeviceOrientation> o = _rotMode == 1
-        ? [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
-        : _rotMode == 2
-            ? [DeviceOrientation.portraitUp]
-            : DeviceOrientation.values;
-    await SystemChrome.setPreferredOrientations(o);
+    if (_rotMode == 0) {
+      _lastLandscape = null;
+      if (_controller != null) {
+        _onCamValue();
+      } else {
+        await SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+      }
+    } else {
+      await SystemChrome.setPreferredOrientations(_rotMode == 1
+          ? [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
+          : [DeviceOrientation.portraitUp]);
+    }
     _applyImmersive();
     _showToast(_rotMode == 1
         ? 'Landscape'
