@@ -32,6 +32,9 @@ class _CameraScreenState extends State<CameraScreen>
   bool _shutterFlash = false;
   bool _permissionDenied = false;
   bool _permanentlyDenied = false;
+  bool _controlsHidden = false;
+  bool _hintShown = false;
+  int _rotMode = 0; // 0 auto, 1 landscape, 2 portrait
   String? _error;
   FlashMode _flash = FlashMode.off;
   double _minZoom = 1, _maxZoom = 1, _zoom = 1, _baseZoom = 1;
@@ -287,6 +290,34 @@ class _CameraScreenState extends State<CameraScreen>
     });
   }
 
+  void _hideControls() {
+    setState(() => _controlsHidden = true);
+    if (!_hintShown) {
+      _hintShown = true;
+      _showToast('Double-tap to show controls');
+    }
+  }
+
+  void _showControls() {
+    if (_controlsHidden) setState(() => _controlsHidden = false);
+  }
+
+  Future<void> _cycleRotation() async {
+    _rotMode = (_rotMode + 1) % 3;
+    final List<DeviceOrientation> o = _rotMode == 1
+        ? [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
+        : _rotMode == 2
+            ? [DeviceOrientation.portraitUp]
+            : DeviceOrientation.values;
+    await SystemChrome.setPreferredOrientations(o);
+    _applyImmersive();
+    _showToast(_rotMode == 1
+        ? 'Landscape'
+        : _rotMode == 2
+            ? 'Portrait'
+            : 'Auto rotate');
+  }
+
   Future<void> _openGallery() async {
     if (_busy || _initializing) return;
     _away = true;
@@ -340,6 +371,7 @@ class _CameraScreenState extends State<CameraScreen>
       children: [
         GestureDetector(
           behavior: HitTestBehavior.opaque,
+          onDoubleTap: _showControls,
           onScaleStart: (_) => _baseZoom = _zoom,
           onScaleUpdate: (d) {
             if (d.pointerCount < 2) return;
@@ -348,7 +380,10 @@ class _CameraScreenState extends State<CameraScreen>
           child: _preview(c, portrait),
         ),
         IgnorePointer(
-          child: DecoratedBox(
+          child: AnimatedOpacity(
+            opacity: _controlsHidden ? 0 : 1,
+            duration: const Duration(milliseconds: 180),
+            child: DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: portrait ? Alignment.topCenter : Alignment.centerLeft,
@@ -365,8 +400,16 @@ class _CameraScreenState extends State<CameraScreen>
               ),
             ),
           ),
+          ),
         ),
-        portrait ? _portraitControls() : _landscapeControls(),
+        IgnorePointer(
+          ignoring: _controlsHidden,
+          child: AnimatedOpacity(
+            opacity: _controlsHidden ? 0 : 1,
+            duration: const Duration(milliseconds: 180),
+            child: portrait ? _portraitControls() : _landscapeControls(),
+          ),
+        ),
         IgnorePointer(
           child: AnimatedOpacity(
             opacity: _shutterFlash ? 0.55 : 0,
@@ -414,7 +457,10 @@ class _CameraScreenState extends State<CameraScreen>
       minimum: const EdgeInsets.fromLTRB(20, 12, 20, 22),
       child: Column(
         children: [
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [_flashBtn()]),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [_rotateBtn(), _flashBtn(), _hideBtn()],
+          ),
           const Spacer(),
           _zoomChips(),
           const SizedBox(height: 22),
@@ -432,7 +478,19 @@ class _CameraScreenState extends State<CameraScreen>
       minimum: const EdgeInsets.all(16),
       child: Stack(
         children: [
-          Align(alignment: Alignment.topLeft, child: _flashBtn()),
+          Align(
+            alignment: Alignment.topLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _flashBtn(),
+                const SizedBox(width: 12),
+                _rotateBtn(),
+                const SizedBox(width: 12),
+                _hideBtn(),
+              ],
+            ),
+          ),
           Align(
             alignment: Alignment.centerRight,
             child: Column(
@@ -464,6 +522,28 @@ class _CameraScreenState extends State<CameraScreen>
       active: _flash != FlashMode.off,
       dim: !_flashSupported,
       onTap: _cycleFlash,
+    );
+  }
+
+  Widget _rotateBtn() {
+    final icon = _rotMode == 1
+        ? Icons.stay_current_landscape_rounded
+        : _rotMode == 2
+            ? Icons.stay_current_portrait_rounded
+            : Icons.screen_rotation_rounded;
+    return GlassIconButton(
+      icon: icon,
+      size: 46,
+      active: _rotMode != 0,
+      onTap: _cycleRotation,
+    );
+  }
+
+  Widget _hideBtn() {
+    return GlassIconButton(
+      icon: Icons.visibility_off_outlined,
+      size: 46,
+      onTap: _hideControls,
     );
   }
 
